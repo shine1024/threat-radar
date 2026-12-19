@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>보안 레이더 — Threat Radar</title>
+<style>
+  :root{
+    --bg:#070b0f; --panel:#0c131a; --panel2:#0f1822; --line:#1b2a36;
+    --green:#36f5a0; --amber:#ffc24b; --red:#ff4d5e; --dim:#5d7486; --text:#d6e4ee;
+    --mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{background:radial-gradient(1200px 800px at 70% -10%,#0d1922,var(--bg));color:var(--text);font-family:var(--mono);overflow:hidden}
+  .app{display:grid;grid-template-columns:1fr 6px var(--side-w,440px);grid-template-rows:56px 1fr;height:100vh;gap:1px;background:var(--line)}
+  header{grid-column:1/4;background:var(--panel);display:flex;align-items:center;gap:14px;padding:0 18px;overflow:hidden}
+  .logo{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.5px;white-space:nowrap}
+  .logo .dot{width:10px;height:10px;border-radius:50%;background:var(--green);box-shadow:0 0 12px var(--green);animation:pulse 1.8s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+  .filters{display:flex;gap:10px;align-items:center;margin-left:8px}
+  .chip-g{display:flex;gap:4px;align-items:center}
+  .chip-g .lbl{font-size:10px;color:var(--dim);margin-right:2px;text-transform:uppercase}
+  .chip{font-size:11px;padding:4px 10px;border-radius:14px;border:1px solid var(--line);color:var(--dim);cursor:pointer;background:var(--panel2);white-space:nowrap}
+  .chip.on{color:var(--green);border-color:var(--green);background:rgba(54,245,160,.08)}
+  .status{margin-left:auto;display:flex;gap:16px;font-size:12px;color:var(--dim);white-space:nowrap}
+  .status b{color:var(--text);font-weight:600}
+  .stage{position:relative;background:var(--bg);display:flex;align-items:center;justify-content:center;overflow:hidden}
+  canvas{display:block}
+  .side{background:var(--panel);display:flex;flex-direction:column;overflow:hidden}
+  .splitter{background:var(--line);cursor:col-resize}
+  .splitter:hover{background:var(--green)}
+  .kpis{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line)}
+  .kpi{background:var(--panel2);padding:12px 14px}
+  .kpi .n{font-size:24px;font-weight:700}
+  .kpi .l{font-size:11px;color:var(--dim);margin-top:2px;text-transform:uppercase;letter-spacing:.5px}
+  .kpi.red .n{color:var(--red)} .kpi.amber .n{color:var(--amber)} .kpi.green .n{color:var(--green)}
+  .sec-h{padding:10px 14px;font-size:11px;letter-spacing:1px;color:var(--dim);text-transform:uppercase;border-bottom:1px solid var(--line);display:flex;justify-content:space-between}
+  .feed{flex:1;overflow-y:auto}
+  .row{padding:9px 14px;border-bottom:1px solid #0e1620;display:flex;gap:9px;align-items:baseline;cursor:pointer;font-size:12px}
+  .row:hover{background:var(--panel2)}
+  .row.sel{background:#13212c;box-shadow:inset 3px 0 0 var(--green)}
+  .row .flag{font-size:15px;line-height:1}
+  .row .ip{color:var(--text);min-width:104px}
+  .row .msg{color:var(--dim);flex:1}
+  .tag{font-size:10px;padding:1px 7px;border-radius:10px;font-weight:700;white-space:nowrap}
+  .tag.n{background:rgba(54,245,160,.12);color:var(--green)}
+  .tag.s{background:rgba(255,194,75,.14);color:var(--amber)}
+  .tag.m{background:rgba(255,77,94,.15);color:var(--red)}
+  .detail{border-top:1px solid var(--line);padding:14px;min-height:170px;background:var(--panel2)}
+  .detail h3{font-size:13px;margin-bottom:6px;display:flex;align-items:center;gap:8px}
+  .detail h3 .bigflag{font-size:22px}
+  .detail .meta{font-size:11px;color:var(--dim);margin-bottom:10px}
+  .bar{height:8px;border-radius:4px;background:#122;overflow:hidden;margin:8px 0}
+  .bar>i{display:block;height:100%;border-radius:4px}
+  .reasons{list-style:none;font-size:11px;color:var(--text)}
+  .reasons li{padding:3px 0;display:flex;gap:8px}
+  .reasons li .w{color:var(--dim);margin-left:auto}
+  .act{margin-top:10px;font-size:11px;padding:6px 10px;border-radius:6px;display:inline-block;font-weight:700}
+  .controls{position:absolute;left:14px;bottom:14px;display:flex;gap:8px;z-index:5}
+  .btn{background:var(--panel2);border:1px solid var(--line);color:var(--text);font-family:var(--mono);font-size:12px;padding:7px 12px;border-radius:7px;cursor:pointer}
+  .btn:hover{border-color:var(--green);color:var(--green)}
+  .btn.live{border-color:var(--red);color:var(--red)}
+  .legend{position:absolute;right:14px;top:14px;font-size:11px;color:var(--dim);background:rgba(7,11,15,.6);padding:8px 10px;border-radius:8px;border:1px solid var(--line)}
+  .legend div{display:flex;align-items:center;gap:7px;padding:2px 0}
+  .legend i{width:9px;height:9px;border-radius:50%}
+  .feed::-webkit-scrollbar{width:8px}.feed::-webkit-scrollbar-thumb{background:#1b2a36;border-radius:4px}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="logo"><span class="dot"></span>보안 레이더 <span style="color:var(--dim);font-weight:400;font-size:12px">THREAT RADAR</span></div>
+    <div class="filters">
+      <span class="chip-g"><span class="lbl">고객사</span>
+        <span class="chip on" data-t="all">전체</span>
+        <span class="chip" data-t="A">고객사A</span>
+        <span class="chip" data-t="B">고객사B</span>
+      </span>
+      <span class="chip-g"><span class="lbl">채널</span>
+        <span class="chip on" data-c="all">전체</span>
+        <span class="chip" data-c="web">웹</span>
+        <span class="chip" data-c="mobile">모바일</span>
+      </span>
+    </div>
+    <div class="status">
+      <span>세션 <b id="s-track">0</b></span>
+      <span>요청 <b id="s-req">0</b></span>
+      <span>상태 <b style="color:var(--green)">ONLINE</b></span>
+    </div>
+  </header>
+
+  <div class="stage">
+    <canvas id="radar"></canvas>
+    <div class="legend">
+      <div><i style="background:var(--green)"></i>정상 (&lt; 40)</div>
+      <div><i style="background:var(--amber)"></i>의심 (40–70)</div>
+      <div><i style="background:var(--red)"></i>악성 — 차단/지연</div>
+      <div style="color:var(--dim);margin-top:4px;padding-top:4px;border-top:1px solid var(--line)">중심에 가까울수록 위협 ↑ · 국기=출처</div>
+    </div>
+    <div class="controls">
+      <button class="btn live" id="btn-pause">❚❚ 일시정지</button>
+      <button class="btn" id="btn-attack">⚡ 공격 시뮬레이션</button>
+      <button class="btn" id="btn-reset">↺ 초기화</button>
+    </div>
+  </div>
+
+  <div class="splitter" id="splitter"></div>
+
+  <div class="side">
+    <div class="kpis">
+      <div class="kpi"><div class="n" id="k-sessions">0</div><div class="l">활성 세션</div></div>
+      <div class="kpi amber"><div class="n" id="k-susp">0</div><div class="l">의심</div></div>
+      <div class="kpi red"><div class="n" id="k-mal">0</div><div class="l">악성 탐지</div></div>
+      <div class="kpi green"><div class="n" id="k-block">0</div><div class="l">차단/지연</div></div>
+    </div>
+    <div class="sec-h"><span>실시간 이벤트</span><span id="feed-count">0</span></div>
+    <div class="feed" id="feed"></div>
+    <div class="detail" id="detail">
+      <h3 style="color:var(--dim)">세션을 선택하세요</h3>
+      <div class="meta">레이더의 점이나 왼쪽 이벤트를 클릭하면 판정 근거가 여기에 나옵니다.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   보안 레이더 — 탐지 두뇌 + 트래픽 시뮬레이터
+   멀티테넌트(고객사·채널) + 국기/Geo 신호 반영
+   ※ 서버판은 detector/detector.py 와 같은 규칙 체계
+   ============================================================ */
+
+// ---- 설정: 임계값 & 가중치 (실전 튜닝 지점) ----
+const RULES = {
+  rate:     {per:60, cap:35, label:"요청 속도 과다"},
+  enum:     {step:6, cap:30, label:"순차 ID 열거(enumeration)"},
+  download: {step:9, cap:25, label:"대량 다운로드"},
+  ua:       {score:15, label:"비정상 User-Agent"},
+  geoOverseas:{score:10, label:"해외 접속"},
+  geoRisk:  {score:15, label:"고위험 지역"},
+  geoDC:    {score:20, label:"데이터센터/클라우드 IP"},
+  honeytoken:{score:100, label:"허니토큰 접근"},
+  threshold:{suspicious:40, malicious:70}
+};
+
+// ---- 국가 (IP → 지오). 실전은 MaxMind GeoLite2 로 조회 ----
+const CO = {
+  KR:{f:"🇰🇷",n:"대한민국",risk:0,dc:false},
+  CN:{f:"🇨🇳",n:"중국",    risk:2,dc:false},
+  RU:{f:"🇷🇺",n:"러시아",  risk:2,dc:false},
+  US:{f:"🇺🇸",n:"미국",    risk:1,dc:true},
+  NL:{f:"🇳🇱",n:"네덜란드",risk:1,dc:true},
+  VN:{f:"🇻🇳",n:"베트남",  risk:1,dc:false},
+};
+function pick(a){return a[Math.floor(Math.random()*a.length)];}
+function pickCountry(profile){
+  if(profile==='normal') return Math.random()<0.84 ? 'KR' : pick(['US','VN','NL']);
+  if(profile==='bot')    return pick(['CN','RU','VN','NL']);
+  return pick(['CN','CN','RU','NL']); // attacker: 중국 비중↑
+}
+
+const TENANTS=['A','B'], CHANNELS=['web','mobile'];
+const chName={web:'웹',mobile:'모바일'};
+
+// ---- 상태 & 필터 ----
+const sessions = new Map();
+let totalReq=0, running=true, selected=null;
+let fTenant='all', fChannel='all';
+const feed=[];
+function match(s){return (fTenant==='all'||s.tenant===fTenant)&&(fChannel==='all'||s.channel===fChannel);}
+
+function newSession(ip, profile){
+  const cc=pickCountry(profile); const co=CO[cc];
+  let dc=co.dc;
+  if(profile==='attacker') dc = dc || Math.random()<0.6;
+  else if(profile==='bot') dc = dc || Math.random()<0.4;
+  return {
+    ip, profile, cc, co, dc,
+    tenant:pick(TENANTS), channel:pick(CHANNELS),
+    angle:Math.random()*Math.PI*2,
+    reqTotal:0, enumRun:0, downloads:0, uaBad:false, honeytoken:false,
+    score:0, verdict:'normal', action:'허용',
+    lastSeen:performance.now(), born:performance.now()
+  };
+}
+
+// ---- 핵심: 점수 계산 (탐지 두뇌) ----
+function scoreSession(s){
+  let score=0; const reasons=[];
+  const ageMin=Math.max((performance.now()-s.born)/60000,0.05);
+  const rpm=s.reqTotal/ageMin;
+  if(rpm>RULES.rate.per){const p=Math.min((rpm-RULES.rate.per)/RULES.rate.per*RULES.rate.cap,RULES.rate.cap);score+=p;reasons.push({t:RULES.rate.label,v:Math.round(rpm)+" rpm",p});}
+  if(s.enumRun>2){const p=Math.min(s.enumRun*RULES.enum.step,RULES.enum.cap);score+=p;reasons.push({t:RULES.enum.label,v:s.enumRun+"회 연속",p});}
+  if(s.downloads>1){const p=Math.min(s.downloads*RULES.download.step,RULES.download.cap);score+=p;reasons.push({t:RULES.download.label,v:s.downloads+"건",p});}
+  if(s.uaBad){score+=RULES.ua.score;reasons.push({t:RULES.ua.label,v:"탐지됨",p:RULES.ua.score});}
+  // --- Geo 신호 (국내 면제) ---
+  if(s.cc!=='KR'){
+    score+=RULES.geoOverseas.score;reasons.push({t:RULES.geoOverseas.label,v:s.co.f+" "+s.co.n,p:RULES.geoOverseas.score});
+    if(s.co.risk>=2){score+=RULES.geoRisk.score;reasons.push({t:RULES.geoRisk.label,v:s.co.n,p:RULES.geoRisk.score});}
+  }
+  if(s.dc){score+=RULES.geoDC.score;reasons.push({t:RULES.geoDC.label,v:"탐지됨",p:RULES.geoDC.score});}
+  // --- 허니토큰: 즉시 악성(덮어씀) ---
+  if(s.honeytoken){score=RULES.honeytoken.score;reasons.length=0;reasons.push({t:RULES.honeytoken.label,v:"⚠ 확정",p:100});}
+
+  s.score=Math.min(Math.round(score),100); s.reasons=reasons;
+  const th=RULES.threshold;
+  if(s.score>=th.malicious){s.verdict='malicious';s.action=s.honeytoken?'영구 차단':'Tarpit 지연 + 가짜응답';}
+  else if(s.score>=th.suspicious){s.verdict='suspicious';s.action='감시 강화 + 레이트리밋';}
+  else {s.verdict='normal';s.action='허용';}
+  return s;
+}
+
+// ---- 시뮬레이터 ----
+const PRE={KR:"211.",CN:"61.177.",RU:"91.240.",US:"45.133.",NL:"198.51.",VN:"203.0."};
+function ipFor(cc){return (PRE[cc]||"203.0.")+Math.floor(Math.random()*255)+"."+Math.floor(Math.random()*255);}
+
+function spawnRequest(forceProfile){
+  totalReq++;
+  let ip,s;
+  const reuse=Math.random()<0.6 && sessions.size>0 && !forceProfile;
+  if(reuse){ip=pick([...sessions.keys()]);s=sessions.get(ip);}
+  else{
+    const profile=forceProfile||(Math.random()<0.78?'normal':(Math.random()<0.6?'bot':'attacker'));
+    const pre=newSession("tmp",profile);
+    ip=ipFor(pre.cc); s=pre; s.ip=ip; sessions.set(ip,s);
+  }
+  s.reqTotal++; s.lastSeen=performance.now();
+  if(s.profile==='normal'){ if(Math.random()<0.05)s.downloads++; s.enumRun=0; }
+  else if(s.profile==='bot'){ if(Math.random()<0.5)s.enumRun++; else s.enumRun=0; if(Math.random()<0.15)s.downloads++; if(Math.random()<0.4)s.uaBad=true; for(let i=0;i<(Math.random()*3|0);i++){s.reqTotal++;totalReq++;} }
+  else { s.enumRun++; if(Math.random()<0.4)s.downloads++; s.uaBad=true; for(let i=0;i<4+(Math.random()*6|0);i++){s.reqTotal++;totalReq++;} if(Math.random()<0.12)s.honeytoken=true; }
+  const prev=s.verdict; scoreSession(s);
+  if(s.verdict!==prev||Math.random()<0.25) logEvent(s);
+}
+
+function logEvent(s){
+  const paths=["/api/users?id=","/download/report","/api/orders","/api/search"];
+  let msg;
+  if(s.honeytoken) msg="허니토큰 접근 → 즉시 차단";
+  else if(s.verdict==='malicious') msg="악성 확정 → "+s.action;
+  else if(s.verdict==='suspicious') msg="의심 ("+(s.reasons[0]?s.reasons[0].t:"")+")";
+  else msg=pick(paths)+(Math.random()*9000|0);
+  feed.unshift({ip:s.ip,v:s.verdict,msg,flag:s.co.f,tenant:s.tenant,channel:s.channel,t:new Date()});
+  if(feed.length>140) feed.pop();
+}
+
+// ---- 레이더 캔버스 ----
+const cv=document.getElementById('radar'), ctx=cv.getContext('2d');
+let W,H,R,sweep=0;
+function resize(){const st=document.querySelector('.stage').getBoundingClientRect();const dpr=window.devicePixelRatio||1;W=st.width;H=st.height;cv.width=W*dpr;cv.height=H*dpr;cv.style.width=W+'px';cv.style.height=H+'px';ctx.setTransform(dpr,0,0,dpr,0,0);R=Math.min(W,H)/2-30;}
+window.addEventListener('resize',resize);
+function colorFor(v){return v==='malicious'?'#ff4d5e':v==='suspicious'?'#ffc24b':'#36f5a0';}
+
+function draw(){
+  const cx=W/2,cy=H/2;
+  ctx.clearRect(0,0,W,H);
+  ctx.strokeStyle='rgba(54,245,160,.12)';ctx.lineWidth=1;
+  for(let i=1;i<=4;i++){ctx.beginPath();ctx.arc(cx,cy,R*i/4,0,Math.PI*2);ctx.stroke();}
+  ctx.beginPath();ctx.moveTo(cx-R,cy);ctx.lineTo(cx+R,cy);ctx.moveTo(cx,cy-R);ctx.lineTo(cx,cy+R);ctx.stroke();
+  ctx.strokeStyle='rgba(54,245,160,.06)';
+  ctx.beginPath();ctx.moveTo(cx-R*.7,cy-R*.7);ctx.lineTo(cx+R*.7,cy+R*.7);ctx.moveTo(cx-R*.7,cy+R*.7);ctx.lineTo(cx+R*.7,cy-R*.7);ctx.stroke();
+  if(running) sweep=(sweep+0.012)%(Math.PI*2);
+  ctx.save();ctx.translate(cx,cy);ctx.rotate(sweep);
+  ctx.beginPath();ctx.moveTo(0,0);for(let a=0;a<=0.5;a+=0.03){ctx.lineTo(Math.cos(-a)*R,Math.sin(-a)*R);}ctx.closePath();
+  const gg=ctx.createLinearGradient(0,0,R,0);gg.addColorStop(0,'rgba(54,245,160,.18)');gg.addColorStop(1,'rgba(54,245,160,0)');ctx.fillStyle=gg;ctx.fill();
+  ctx.strokeStyle='rgba(54,245,160,.5)';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(R,0);ctx.stroke();ctx.restore();
+
+  const now=performance.now();
+  for(const s of sessions.values()){
+    if(!match(s)){s._x=null;continue;}
+    const rad=R*(1-Math.min(s.score,100)/100*0.8);
+    const x=cx+Math.cos(s.angle)*rad, y=cy+Math.sin(s.angle)*rad;
+    const col=colorFor(s.verdict);
+    const alpha=Math.max(0.25,1-(now-s.lastSeen)/1000/12);
+    if(s.verdict==='malicious'){const pr=(now/400%1);ctx.beginPath();ctx.arc(x,y,4+pr*14,0,Math.PI*2);ctx.strokeStyle='rgba(255,77,94,'+(1-pr)*0.6+')';ctx.lineWidth=1.5;ctx.stroke();}
+    ctx.beginPath();ctx.arc(x,y,s.verdict==='normal'?2.5:4,0,Math.PI*2);
+    ctx.fillStyle=col;ctx.globalAlpha=alpha;ctx.shadowColor=col;ctx.shadowBlur=s.verdict==='normal'?4:12;ctx.fill();ctx.shadowBlur=0;ctx.globalAlpha=1;
+    // 국기: 의심/악성에 크게 표시
+    if(s.verdict!=='normal'){ctx.font='14px sans-serif';ctx.textBaseline='middle';ctx.globalAlpha=alpha;ctx.fillText(s.co.f,x+7,y);ctx.globalAlpha=1;}
+    if(selected===s.ip){ctx.beginPath();ctx.arc(x,y,9,0,Math.PI*2);ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.stroke();}
+    s._x=x;s._y=y;
+  }
+  requestAnimationFrame(draw);
+}
+
+// ---- UI ----
+function refreshUI(){
+  const now=performance.now();
+  for(const [ip,s] of sessions){if(now-s.lastSeen>18000&&s.verdict==='normal')sessions.delete(ip);}
+  let total=0,susp=0,mal=0;
+  for(const s of sessions.values()){if(!match(s))continue;total++;if(s.verdict==='suspicious')susp++;if(s.verdict==='malicious')mal++;}
+  document.getElementById('k-sessions').textContent=total;
+  document.getElementById('k-susp').textContent=susp;
+  document.getElementById('k-mal').textContent=mal;
+  document.getElementById('k-block').textContent=mal;
+  document.getElementById('s-track').textContent=total;
+  document.getElementById('s-req').textContent=totalReq.toLocaleString();
+
+  const shown=feed.filter(e=>(fTenant==='all'||e.tenant===fTenant)&&(fChannel==='all'||e.channel===fChannel));
+  document.getElementById('feed-count').textContent=shown.length;
+  document.getElementById('feed').innerHTML=shown.slice(0,60).map(e=>{
+    const cls=e.v==='malicious'?'m':e.v==='suspicious'?'s':'n';
+    const tag=e.v==='malicious'?'악성':e.v==='suspicious'?'의심':'정상';
+    const sel=selected===e.ip?'sel':'';
+    const hh=e.t.toTimeString().slice(0,8);
+    return `<div class="row ${sel}" data-ip="${e.ip}"><span class="tag ${cls}">${tag}</span><span class="flag">${e.flag}</span><span class="ip">${e.ip}</span><span class="msg">고객사${e.tenant}·${chName[e.channel]} — ${e.msg}</span><span style="color:var(--dim);font-size:10px">${hh}</span></div>`;
+  }).join('');
+  document.getElementById('feed').querySelectorAll('.row').forEach(r=>r.onclick=()=>{selected=r.dataset.ip;renderDetail();refreshUI();});
+  renderDetail();
+}
+
+function renderDetail(){
+  const d=document.getElementById('detail'); const s=sessions.get(selected); if(!s)return;
+  const col=colorFor(s.verdict);
+  const vtxt=s.verdict==='malicious'?'악성':s.verdict==='suspicious'?'의심':'정상';
+  const actBg=s.verdict==='malicious'?'rgba(255,77,94,.15)':s.verdict==='suspicious'?'rgba(255,194,75,.14)':'rgba(54,245,160,.12)';
+  d.innerHTML=`
+    <h3><span class="bigflag">${s.co.f}</span>${s.ip} <span style="color:${col}">· ${vtxt}</span></h3>
+    <div class="meta">${s.co.n}${s.dc?' · 데이터센터IP':''} · 고객사${s.tenant}·${chName[s.channel]} · 누적 ${s.reqTotal}건 · 다운로드 ${s.downloads}건</div>
+    <div style="font-size:11px;color:var(--dim)">위협 점수</div>
+    <div style="font-size:22px;font-weight:700;color:${col}">${s.score}<span style="font-size:12px;color:var(--dim)"> / 100</span></div>
+    <div class="bar"><i style="width:${s.score}%;background:${col}"></i></div>
+    <div style="font-size:11px;color:var(--dim);margin:8px 0 4px">판정 근거</div>
+    <ul class="reasons">${(s.reasons&&s.reasons.length)?s.reasons.map(r=>`<li>• ${r.t} <span style="color:${col}">${r.v}</span><span class="w">+${Math.round(r.p)}</span></li>`).join(''):'<li style="color:var(--dim)">특이사항 없음</li>'}</ul>
+    <div class="act" style="background:${actBg};color:${col}">대응: ${s.action}</div>`;
+}
+
+cv.addEventListener('click',e=>{const r=cv.getBoundingClientRect();const mx=e.clientX-r.left,my=e.clientY-r.top;let best=null,bd=1e9;for(const s of sessions.values()){if(s._x==null)continue;const dd=(s._x-mx)**2+(s._y-my)**2;if(dd<bd){bd=dd;best=s;}}if(best&&bd<400){selected=best.ip;renderDetail();refreshUI();}});
+
+// 필터 칩
+document.querySelectorAll('.chip[data-t]').forEach(c=>c.onclick=()=>{fTenant=c.dataset.t;document.querySelectorAll('.chip[data-t]').forEach(x=>x.classList.toggle('on',x===c));refreshUI();});
+document.querySelectorAll('.chip[data-c]').forEach(c=>c.onclick=()=>{fChannel=c.dataset.c;document.querySelectorAll('.chip[data-c]').forEach(x=>x.classList.toggle('on',x===c));refreshUI();});
+
+document.getElementById('btn-pause').onclick=function(){running=!running;this.textContent=running?'❚❚ 일시정지':'▶ 재개';this.classList.toggle('live',running);};
+document.getElementById('btn-attack').onclick=()=>{for(let i=0;i<6;i++)spawnRequest('attacker');};
+document.getElementById('btn-reset').onclick=()=>{sessions.clear();feed.length=0;totalReq=0;selected=null;document.getElementById('detail').innerHTML='<h3 style="color:var(--dim)">세션을 선택하세요</h3><div class="meta">레이더의 점이나 왼쪽 이벤트를 클릭하면 판정 근거가 여기에 나옵니다.</div>';};
+
+// 우측 패널 너비 드래그 조절
+const _sp=document.getElementById('splitter'),_app=document.querySelector('.app');
+let _drag=false;
+_sp.addEventListener('mousedown',e=>{_drag=true;document.body.style.cursor='col-resize';e.preventDefault();});
+window.addEventListener('mousemove',e=>{if(!_drag)return;const w=Math.min(Math.max(window.innerWidth-e.clientX,300),760);_app.style.gridTemplateColumns='1fr 6px '+w+'px';resize();});
+window.addEventListener('mouseup',()=>{if(_drag){_drag=false;document.body.style.cursor='';}});
+
+resize();draw();
+setInterval(()=>{if(running){const n=1+(Math.random()*3|0);for(let i=0;i<n;i++)spawnRequest();}},260);
+setInterval(refreshUI,500);
+for(let i=0;i<14;i++)spawnRequest();refreshUI();
+</script>
+</body>
+</html>

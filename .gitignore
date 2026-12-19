@@ -1,0 +1,9 @@
+# 생성물 (탐지 실행 결과)
+detector/blocklist.json
+
+# 파이썬 캐시
+__pycache__/
+*.pyc
+
+# OS
+.DS_Store
